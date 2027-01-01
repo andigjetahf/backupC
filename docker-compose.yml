@@ -1,0 +1,48 @@
+services:
+  backup:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        MINIO_MC_IMAGE: ${MINIO_MC_IMAGE:-pgsty/mc:latest}
+    container_name: backupc-worker
+    restart: unless-stopped
+    # Asnje porte inbound (outbound-only drejt dbC:5432, storageC:9000, backendC:4000)
+    environment:
+      TZ: ${TZ:-Europe/Tirane}
+      BACKUP_CRON_SCHEDULE: ${BACKUP_CRON_SCHEDULE:-0 2 * * *}
+      BACKUP_ENCRYPTION_KEY: ${BACKUP_ENCRYPTION_KEY:?BACKUP_ENCRYPTION_KEY is required}
+      BACKUP_RETENTION_DAILY: ${BACKUP_RETENTION_DAILY:-7}
+      BACKUP_RETENTION_WEEKLY: ${BACKUP_RETENTION_WEEKLY:-4}
+      BACKUP_RETENTION_MONTHLY: ${BACKUP_RETENTION_MONTHLY:-12}
+      # PostgreSQL (dbC — perdorues read-only backup_reader)
+      PGHOST: ${PGHOST:-192.168.200.44}
+      PGPORT: ${PGPORT:-5432}
+      PGDATABASE: ${PGDATABASE:-school_clubs}
+      PGUSER: ${PGUSER:-backup_reader}
+      PGPASSWORD: ${PGPASSWORD:?PGPASSWORD is required}
+      # Opsional: backup i roleve globale (kerkon superuser/role me akses pg_authid)
+      BACKUP_PG_GLOBALS: ${BACKUP_PG_GLOBALS:-false}
+      PG_GLOBALS_USER: ${PG_GLOBALS_USER:-}
+      PG_GLOBALS_PASSWORD: ${PG_GLOBALS_PASSWORD:-}
+      # MinIO (storageC — perdorues read-only)
+      MINIO_BACKUP_ENDPOINT: ${MINIO_BACKUP_ENDPOINT:-http://192.168.200.46:9000}
+      BACKUP_S3_ACCESS_KEY: ${BACKUP_S3_ACCESS_KEY:?BACKUP_S3_ACCESS_KEY is required}
+      BACKUP_S3_SECRET_KEY: ${BACKUP_S3_SECRET_KEY:?BACKUP_S3_SECRET_KEY is required}
+      MINIO_BUCKETS: ${MINIO_BUCKETS:-club-materials student-projects}
+      # Callback opsional te backendC (aktivizojeni pasi te ngrihet backendC ne Fazen 1B)
+      BACKUP_REPORT_ENABLED: ${BACKUP_REPORT_ENABLED:-false}
+      BACKUP_REPORT_URL: ${BACKUP_REPORT_URL:-http://192.168.200.41:4000/internal/backups/report}
+      INTERNAL_SERVICE_TOKEN: ${INTERNAL_SERVICE_TOKEN:-}
+    volumes:
+      # Mund te montohet edhe nje share NAS/offsite nga Proxmox host ne ./data/backups
+      - ./data/backups:/backups
+      # Vendosni ketu kopje te .env, celesave JWT, certifikatave TLS qe duhen arkivuar
+      - ./data/configs-input:/configs-input:ro
+    logging:
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "5"
+    security_opt:
+      - no-new-privileges:true
